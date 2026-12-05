@@ -1,59 +1,78 @@
-from django.db.models import Q
-from django.views.generic import DetailView, ListView, TemplateView
+from django.contrib.admin.views.decorators import staff_member_required
+from django.shortcuts import get_object_or_404, redirect, render
+from .forms import CategoryForm, DishForm
 from .models import Category, Dish
 
 
-class HomeView(TemplateView):
-  template_name = "menu/home.html"
-
-  def get_context_data(self, **kwargs):
-    context = super().get_context_data(**kwargs)
-    # Змінили is_available на available
-    context["popular_dishes"] = Dish.objects.filter(available=True)[:6]
-    context["new_dishes"] = Dish.objects.filter(available=True).order_by(
-        "-created_at"
-    )[:4]
-    return context
-
-
-class DishListView(ListView):
-  model = Dish
-  template_name = "menu/dish_list.html"
-  context_object_name = "dishes"
-
-  def get_queryset(self):
-    # Змінили is_available на available
-    queryset = Dish.objects.filter(available=True)
-    category_slug = self.request.GET.get("category")
-    query = self.request.GET.get("q")
-
-    if category_slug:
-      queryset = queryset.filter(category__slug=category_slug)
-
-    if query:
-      queryset = queryset.filter(
-          Q(name__icontains=query) | Q(description__icontains=query)
-      )
-
-    return queryset
-
-  def get_context_data(self, **kwargs):
-    context = super().get_context_data(**kwargs)
-    context["categories"] = Category.objects.all()
-    context["selected_category"] = self.request.GET.get("category")
-    context["query"] = self.request.GET.get("q")
-    return context
+def dish_list(request):
+    categories = Category.objects.all()
+    category_id = request.GET.get("category")
+    if category_id:
+        dishes = Dish.objects.filter(category_id=category_id)
+    else:
+        dishes = Dish.objects.all()
+    return render(request, "menu/dish_list.html", {
+        "categories": categories,
+        "dishes": dishes,
+        "selected_category": category_id,
+    })
 
 
-class DishDetailView(DetailView):
-  model = Dish
-  template_name = "menu/dish_detail.html"
-  context_object_name = "dish"
+def dish_detail(request, pk):
+    dish = get_object_or_404(Dish, pk=pk)
+    return render(request, "menu/dish_detail.html", {"dish": dish})
 
-  def get_context_data(self, **kwargs):
-    context = super().get_context_data(**kwargs)
-    dish = self.get_object()
-    context["reviews"] = (
-        dish.reviews.filter(is_approved=True) if hasattr(dish, "reviews") else []
-    )
-    return context
+
+@staff_member_required
+def category_create(request):
+    if request.method == "POST":
+        form = CategoryForm(request.POST)
+        if form.is_valid():
+            form.save()
+            return redirect("dish_list")
+    else:
+        form = CategoryForm()
+    return render(request, "menu/item_form.html", {
+        "form": form,
+        "title": "Додати категорію",
+    })
+
+
+@staff_member_required
+def dish_create(request):
+    if request.method == "POST":
+        form = DishForm(request.POST, request.FILES)
+        if form.is_valid():
+            form.save()
+            return redirect("dish_list")
+    else:
+        form = DishForm()
+    return render(request, "menu/item_form.html", {
+        "form": form,
+        "title": "Додати страву",
+    })
+
+
+@staff_member_required
+def dish_edit(request, pk):
+    dish = get_object_or_404(Dish, pk=pk)
+    if request.method == "POST":
+        form = DishForm(request.POST, request.FILES, instance=dish)
+        if form.is_valid():
+            form.save()
+            return redirect("dish_detail", pk=dish.pk)
+    else:
+        form = DishForm(instance=dish)
+    return render(request, "menu/item_form.html", {
+        "form": form,
+        "title": f"Редагувати: {dish.name}",
+    })
+
+
+@staff_member_required
+def dish_delete(request, pk):
+    dish = get_object_or_404(Dish, pk=pk)
+    if request.method == "POST":
+        dish.delete()
+        return redirect("dish_list")
+    return render(request, "menu/dish_confirm_delete.html", {"dish": dish})
