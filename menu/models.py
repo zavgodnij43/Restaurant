@@ -1,14 +1,22 @@
 from django.db import models
+from django.utils.text import slugify
 
 
 class Category(models.Model):
   name = models.CharField(max_length=100, unique=True, verbose_name='Назва')
-  slug = models.SlugField(max_length=100, unique=True, verbose_name='Слаг')
+  slug = models.SlugField(
+      max_length=100, unique=True, blank=True, verbose_name='Слаг'
+  )
 
   class Meta:
     verbose_name = 'Категорія'
     verbose_name_plural = 'Категорії'
     ordering = ['name']
+
+  def save(self, *args, **kwargs):
+    if not self.slug:
+      self.slug = slugify(self.name, allow_unicode=True)
+    super().save(*args, **kwargs)
 
   def __str__(self):
     return self.name
