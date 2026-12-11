@@ -9,7 +9,15 @@ from .forms import ReviewForm
 class AddReviewView(LoginRequiredMixin, View):
 
   def post(self, request, dish_id):
-    dish = get_object_or_404(Dish, id=dish_id)
+    if request.user.is_staff:
+      dish = get_object_or_404(Dish, id=dish_id)
+    else:
+      dish = get_object_or_404(Dish, id=dish_id, available=True)
+
+    if dish.reviews.filter(user=request.user).exists():
+      messages.error(request, "Ви вже залишали відгук на цю страву.")
+      return redirect("dish_detail", pk=dish.pk)
+
     form = ReviewForm(request.POST)
     if form.is_valid():
       review = form.save(commit=False)

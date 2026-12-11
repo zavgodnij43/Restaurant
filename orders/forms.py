@@ -23,3 +23,17 @@ class OrderCreateForm(forms.ModelForm):
         ),
         'payment_method': forms.Select(attrs={'class': 'form-control'}),
     }
+
+  def clean_phone(self):
+    phone = self.cleaned_data['phone'].strip()
+    allowed_chars = set('+0123456789 ')
+
+    if any(char not in allowed_chars for char in phone):
+      raise forms.ValidationError(
+          'Телефон може містити тільки цифри, пробіли та знак +.'
+      )
+
+    if len(phone) < 10:
+      raise forms.ValidationError('Телефон занадто короткий.')
+
+    return phone

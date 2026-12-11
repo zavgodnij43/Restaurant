@@ -4,55 +4,62 @@ from menu.models import Dish
 
 class Cart:
 
-  def __init__(self, request):
-    self.session = request.session
-    cart = self.session.get("cart")
-    if not cart:
-      cart = self.session["cart"] = {}
-    self.cart = cart
+    def __init__(self, request):
+        self.session = request.session
+        cart = self.session.get("cart")
+        if not cart:
+            cart = self.session["cart"] = {}
+        self.cart = cart
 
-  def add(self, dish, quantity=1, update_quantity=False):
-    dish_id = str(dish.id)
-    if dish_id not in self.cart:
-      self.cart[dish_id] = {"quantity": 0, "price": str(dish.price)}
+    def add(self, dish, quantity=1, update_quantity=False):
+        dish_id = str(dish.id)
+        if dish_id not in self.cart:
+            self.cart[dish_id] = {"quantity": 0, "price": str(dish.price)}
 
-    if update_quantity:
-      self.cart[dish_id]["quantity"] = quantity
-    else:
-      self.cart[dish_id]["quantity"] += quantity
-    self.save()
+        if update_quantity:
+            self.cart[dish_id]["quantity"] = quantity
+        else:
+            self.cart[dish_id]["quantity"] += quantity
 
-  def save(self):
-    self.session.modified = True
+        # Захист від некоректних або занадто великих значень (від 1 до 20).
+        self.cart[dish_id]["quantity"] = min(
+            max(self.cart[dish_id]["quantity"], 1), 20
+        )
 
-  def remove(self, dish):
-    dish_id = str(dish.id)
-    if dish_id in self.cart:
-      del self.cart[dish_id]
-      self.save()
+        self.save()
 
-  def __iter__(self):
-    dish_ids = self.cart.keys()
-    dishes = Dish.objects.filter(id__in=dish_ids)
-    cart = self.cart.copy()
+    def save(self):
+        self.session.modified = True
 
-    for dish in dishes:
-      cart[str(dish.id)]["dish"] = dish
+    def remove(self, dish):
+        dish_id = str(dish.id)
+        if dish_id in self.cart:
+            del self.cart[dish_id]
+            self.save()
 
-    for item in cart.values():
-      item["price"] = Decimal(item["price"])
-      item["total_price"] = item["price"] * item["quantity"]
-      yield item
+    def __iter__(self):
+        dish_ids = self.cart.keys()
+        dishes = Dish.objects.filter(id__in=dish_ids)
+        cart = self.cart.copy()
 
-  def __len__(self):
-    return sum(item["quantity"] for item in self.cart.values())
+        for dish in dishes:
+            cart[str(dish.id)]["dish"] = dish
 
-  def get_total_price(self):
-    return sum(
-        Decimal(item["price"]) * item["quantity"]
-        for item in self.cart.values()
-    )
+        for item in cart.values():
+            item["price"] = Decimal(item["price"])
+            item["total_price"] = item["price"] * item["quantity"]
+            yield item
 
-  def clear(self):
-    del self.session["cart"]
-    self.save()
+    def __len__(self):
+        return sum(item["quantity"] for item in self.cart.values())
+
+    def get_total_price(self):
+        return sum(
+            Decimal(item["price"]) * item["quantity"]
+            for item in self.cart.values()
+        )
+
+    def clear(self):
+        # pop(..., None) не викличе KeyError, якщо ключа в сесії вже немає.
+        self.session.pop("cart", None)
+        self.save()
